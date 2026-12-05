@@ -73,6 +73,10 @@ view it at full size).
 | :--- |
 | <a href="media/nc-host.gif"><img src="media/nc-host.gif" width="800" height="450" alt="nc.x running"></a> |
 
+| WebXpression Plus opening Yahoo! JAPAN over HTTPS (left: guest, right: host; fetched from the real network through a TLS socket) |
+| :--- |
+| <a href="media/webxpression-yahoo.gif"><img src="media/webxpression-yahoo.gif" width="800" height="382" alt="WebXpression Plus opening Yahoo! JAPAN"></a> |
+
 ## Getting started
 
 These steps are for XEiJ or WebX68k first. You need:

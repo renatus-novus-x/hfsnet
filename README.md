@@ -69,6 +69,10 @@ XM6 TypeG の **Windrv** や X68000Z のファイル共有機能など、双方�
 | :--- |
 | <a href="media/nc-host.gif"><img src="media/nc-host.gif" width="800" height="450" alt="nc.x の実行"></a> |
 
+| WebXpression Plus で Yahoo! JAPAN を表示（左: ゲスト、右: ホスト側。TLS ソケットによる HTTPS 接続で、実ネットワークから取得・表示） |
+| :--- |
+| <a href="media/webxpression-yahoo.gif"><img src="media/webxpression-yahoo.gif" width="800" height="382" alt="WebXpression Plus で Yahoo! JAPAN を表示"></a> |
+
 ## 導入方法
 
 まず XEiJ または WebX68k で使う手順です。必要なもの:
