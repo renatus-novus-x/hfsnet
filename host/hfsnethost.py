@@ -10,6 +10,7 @@
 import os
 import select
 import socket
+import ssl
 import struct
 import sys
 import time
@@ -44,6 +45,7 @@ class Slot:
         self.listening = False
         self.eof = False        # 相手が閉じて読み切った
         self.udp = False        # True ならデータグラムソケット
+        self.tls = False        # True なら CONNECT 時に TLS で包む
 
 
 class Host:
@@ -55,6 +57,7 @@ class Host:
         self.tmp_path = os.path.join(folder, "HFSRES.TMP")
         self.slots = [Slot() for _ in range(NSOCK)]
         self.last_seq = None
+        self.names = {}         # RESOLVE で得た IP -> ホスト名 (TLS の SNI 用)
 
     # ---------------- ソケット状態の追随 ----------------
     def refresh_state(self, sl):
@@ -81,7 +84,10 @@ class Host:
                 sl.state = ST_CLOSE_WAIT
                 return
             r, _, _ = select.select([sl.sock], [], [], 0)
-            if r:
+            if r and not sl.tls:
+                # TLS では MSG_PEEK が使えない (SSLSocket がフラグ付き
+                # recv を拒否する)。切断の検出は op_recv が EOF を
+                # 見たときに任せ、ここでは状態を変えない。
                 try:
                     data = sl.sock.recv(1, socket.MSG_PEEK)
                 except (BlockingIOError, InterruptedError):
@@ -102,14 +108,25 @@ class Host:
         sl.listening = False
         sl.eof = False
         sl.udp = False
+        sl.tls = False
 
     def recv_avail(self, sl):
         if sl.sock is None or sl.listening:
             return 0
+        if sl.tls:
+            # TLS では MSG_PEEK が使えないので、復号済みで内部に
+            # 残っている分 (pending) だけを報告する。まだ復号されて
+            # いない分の過小報告は許容する (実際の読み取りは
+            # op_recv が select と recv で行う)。
+            try:
+                return sl.sock.pending()
+            except OSError:
+                return 0
         try:
             data = sl.sock.recv(65536, socket.MSG_PEEK)
             return len(data)
-        except (BlockingIOError, InterruptedError):
+        except (BlockingIOError, InterruptedError,
+                ssl.SSLWantReadError, ssl.SSLWantWriteError):
             return 0
         except OSError:
             return 0
@@ -124,6 +141,16 @@ class Host:
         self.close_slot(sl)
         if arg == 2:
             return -1, 0, 0, b""
+        if arg in (8, 9):
+            # SOCK_STREAM_TLS: TLS をホスト側で肩代わりするストリーム。
+            # 開く時点では通常の TCP ソケットで、CONNECT のときに包む。
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setblocking(False)
+            sl.sock = s
+            sl.tls = True
+            sl.state = ST_CLOSED
+            return 0, 0, 0, b""
         if arg == 1:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             sl.udp = True
@@ -157,10 +184,79 @@ class Host:
             return -1, 0, 0, b""
         return 0, 0, 0, b""
 
+    def open_tunnel(self, raw, target, port):
+        """https_proxy 環境変数があれば HTTP プロキシの CONNECT
+        トンネルを開く。無ければ対象へ直接つなぐ。
+        対象は (ホスト名または IP, ポート)。"""
+        proxy = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
+        if not proxy:
+            raw.connect((target, port))
+            return
+        from urllib.parse import urlparse
+        import base64
+        u = urlparse(proxy)
+        raw.connect((u.hostname, u.port or 3128))
+        lines = [f"CONNECT {target}:{port} HTTP/1.1",
+                 f"Host: {target}:{port}"]
+        if u.username:
+            cred = base64.b64encode(
+                f"{u.username}:{u.password or ''}".encode()).decode()
+            lines.append(f"Proxy-Authorization: Basic {cred}")
+        raw.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = raw.recv(4096)
+            if not chunk:
+                raise OSError("proxy closed during CONNECT")
+            buf += chunk
+        status = buf.split(b"\r\n", 1)[0]
+        if b" 200 " not in status and not status.endswith(b" 200"):
+            raise OSError(f"proxy CONNECT refused: {status!r}")
+        # 応答ヘッダの後にデータが残っていた場合は捨てる (TLS では
+        # ハンドシェイク前なので実データは来ない前提)
+
+    def op_connect_tls(self, idx, addr, port):
+        """TLS ソケットの接続: TCP 接続と TLS ハンドシェイクを
+        ホスト側でまとめて行い、確立してから成功を返す。
+        ゲスト側の RPC 応答待ち上限 (15 秒) に収まるよう、
+        制限時間は 10 秒に置く。"""
+        sl = self.slots[idx]
+        raw = sl.sock
+        host_ip = ipstr(addr)
+        # SNI と証明書のホスト名照合には名前が要る。ゲストが先に
+        # RESOLVE した名前を IP から引く (無ければ名前なしで接続)。
+        name = self.names.get(host_ip)
+        raw.settimeout(10.0)
+        try:
+            # プロキシ経由では名前のまま渡す (名前解決はプロキシ側)。
+            # 直接接続では解決済み IP へつなぐ。
+            self.open_tunnel(raw, name or host_ip, port)
+            ctx = ssl.create_default_context()
+            if name:
+                tls = ctx.wrap_socket(raw, server_hostname=name)
+            else:
+                ctx.check_hostname = False
+                tls = ctx.wrap_socket(raw)
+        except OSError as e:
+            print(f"TLS connect to {host_ip}:{port} failed: {e}",
+                  flush=True)
+            self.close_slot(sl)
+            return -1, 0, 0, b"", 0
+        print(f"TLS established: {name or host_ip}:{port} "
+              f"{tls.version()} {tls.cipher()[0]}", flush=True)
+        tls.setblocking(False)
+        sl.sock = tls
+        sl.state = ST_ESTABLISHED
+        la = tls.getsockname()
+        la_ip = struct.unpack(">I", socket.inet_aton(la[0]))[0]
+        return 0, 0, la_ip, b"", la[1]
+
     def op_connect(self, idx, addr, port):
         sl = self.slots[idx]
         if sl.sock is None:
             return -1, 0, 0, b"", 0
+        if sl.tls:
+            return self.op_connect_tls(idx, addr, port)
         try:
             err = sl.sock.connect_ex((ipstr(addr), port))
         except OSError:
@@ -208,7 +304,8 @@ class Host:
                 break
             try:
                 n = sl.sock.send(payload[sent:])
-            except (BlockingIOError, InterruptedError):
+            except (BlockingIOError, InterruptedError,
+                    ssl.SSLWantReadError, ssl.SSLWantWriteError):
                 continue
             except OSError:
                 return (-1 if sent == 0 else sent), 0, 0, b""
@@ -239,17 +336,29 @@ class Host:
             return len(data), 0, peer_ip, data, peer[1]
         if sl.eof:
             return 0, 0, 0, b"", 0
-        r, _, _ = select.select([sl.sock], [], [], RECV_WAIT)
-        if not r:
-            self.refresh_state(sl)
-            if sl.state == ST_CLOSE_WAIT:
-                sl.eof = True
-                return 0, 0, 0, b"", 0
-            return -2, 0, 0, b"", 0
+        # TLS では復号済みデータがライブラリ内部にだけ残っている
+        # 場合がある。その場合はソケットの読み取り可能を待たない。
+        buffered = False
+        if sl.tls:
+            try:
+                buffered = sl.sock.pending() > 0
+            except OSError:
+                buffered = False
+        if not buffered:
+            r, _, _ = select.select([sl.sock], [], [], RECV_WAIT)
+            if not r:
+                self.refresh_state(sl)
+                if sl.state == ST_CLOSE_WAIT:
+                    sl.eof = True
+                    return 0, 0, 0, b"", 0
+                return -2, 0, 0, b"", 0
         try:
             data = sl.sock.recv(maxlen)
-        except (BlockingIOError, InterruptedError):
+        except (BlockingIOError, InterruptedError,
+                ssl.SSLWantReadError, ssl.SSLWantWriteError):
             return -2, 0, 0, b"", 0
+        except ssl.SSLEOFError:
+            data = b""
         except OSError:
             return -1, 0, 0, b"", 0
         if data == b"":
@@ -270,6 +379,8 @@ class Host:
             ip = socket.gethostbyname(name)
         except OSError:
             return -1, 0, 0, b""
+        # TLS 接続時の SNI / 証明書照合に使うため、名前を覚えておく
+        self.names[ip] = name
         return 0, 0, struct.unpack(">I", socket.inet_aton(ip))[0], b""
 
     def op_hostinfo(self):
