@@ -220,6 +220,17 @@ The file protocol specification, the list of TI functions the driver
 implements, and build instructions are in the
 [technical details (docs/TECHNICAL.en.md)](docs/TECHNICAL.en.md).
 
+## Acknowledgments
+
+The TLS socket feature (SOCK_STREAM_TLS) follows the mechanism
+used by "WiFi+PCM Pileder for PilederX" by yunkya2; hfsnet
+implements the same convention. The feature is described on the
+project page: https://github.com/yunkya2/pilederx_wifipcm
+
+The applications verified to work with it — httpsget, wget-x68k,
+WebXpression Plus and netcat-x68k — are also by yunkya2.
+Thank you.
+
 ## Licenses
 
 The licenses of the libraries and the font used by the GUI host

@@ -202,6 +202,16 @@ arp.x）のオプションごとの対応範囲は
 ファイルプロトコルの仕様、ドライバが実装する TI 関数の一覧、ビルド方法は
 [技術詳細（docs/TECHNICAL.md）](docs/TECHNICAL.md) にあります。
 
+## 謝辞
+
+TLS ソケット機能（SOCK_STREAM_TLS）は、yunkya2 さんの
+「WiFi+PCMパイルダー for PilederX」で使われている仕組みで、
+hfsnet はそれに倣って対応しました。機能の説明は同プロジェクトの
+ページにあります: https://github.com/yunkya2/pilederx_wifipcm
+
+また、対応を確認した httpsget、wget-x68k、WebXpression Plus、
+netcat-x68k も yunkya2 さんの作品です。ありがとうございます。
+
 ## ライセンス
 
 GUI 版ホストが使うライブラリとフォントのライセンスは、
