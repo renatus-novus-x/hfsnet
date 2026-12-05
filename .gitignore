@@ -5,3 +5,7 @@ __pycache__/
 HFSREQ.BIN
 HFSRES.BIN
 HFSRES.TMP
+
+# Verification records are internal working notes; only curated
+# summaries go into the README and the release notes.
+compat-check/RESULTS-*.md
