@@ -13,9 +13,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(HFSNET_BUILD_GUI "GUI をビルドする" ON)
 
+# ---- mbedTLS (TLS ソケット用に同梱。プログラムとテストは作らない) ----
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/mbedtls)
+
 # ---- エンジン (全プラットフォーム共通) ----
 set(ENGINE_SOURCES
     src/engine.cpp
+    src/tls_mbedtls.cpp
     src/ui_strings.cpp
 )
 if(WIN32)
@@ -82,8 +88,14 @@ else()
     target_compile_definitions(hfsnet-host PRIVATE HFSNET_NO_GUI)
 endif()
 
+if(APPLE)
+    # Security は TLS の CA ストア読み込み (信頼アンカー取得) 用
+    target_link_libraries(hfsnet-host PRIVATE "-framework Security"
+                          "-framework CoreFoundation")
+endif()
 if(WIN32)
-    target_link_libraries(hfsnet-host PRIVATE ws2_32 iphlpapi)
+    # crypt32 は TLS の CA ストア読み込み (証明書ストア列挙) 用
+    target_link_libraries(hfsnet-host PRIVATE ws2_32 iphlpapi crypt32)
     if(MINGW)
         # GCC ランタイム DLL (libgcc_s_seh / libstdc++) を同梱せずに
         # 済むよう静的リンクする (配布先に MinGW 環境を要求しない)
@@ -101,6 +113,8 @@ if(WIN32)
             _CRT_SECURE_NO_WARNINGS)
     endif()
 endif()
+
+target_link_libraries(hfsnet-host PRIVATE mbedtls mbedx509 mbedcrypto)
 
 find_package(Threads)
 if(Threads_FOUND)
