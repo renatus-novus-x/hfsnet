@@ -46,6 +46,7 @@ class Slot:
         self.eof = False        # 相手が閉じて読み切った
         self.udp = False        # True ならデータグラムソケット
         self.tls = False        # True なら CONNECT 時に TLS で包む
+        self.stash = b""        # TLS の投機的読み取りで先取りした受信データ
 
 
 class Host:
@@ -109,19 +110,39 @@ class Host:
         sl.eof = False
         sl.udp = False
         sl.tls = False
+        sl.stash = b""
 
     def recv_avail(self, sl):
         if sl.sock is None or sl.listening:
             return 0
         if sl.tls:
-            # TLS では MSG_PEEK が使えないので、復号済みで内部に
-            # 残っている分 (pending) だけを報告する。まだ復号されて
-            # いない分の過小報告は許容する (実際の読み取りは
-            # op_recv が select と recv で行う)。
+            # TLS では MSG_PEEK が使えない。pending() (復号済みで
+            # 内部に残っている分) だけでは、届いているのにまだ復号
+            # されていないレコードを永遠に検出できず、poll() で受信
+            # を待つアプリが受信に進まない (netcat-x68k の -T で
+            # 実証)。かといって生ソケットの読み取り可能をそのまま
+            # 受信可能とみなすと、TLS 1.3 のセッションチケット等の
+            # アプリデータでないレコードでも誤検出する。そこで、ここ
+            # で実際にノンブロッキング recv を試し (投機的読み取り)、
+            # アプリデータが得られたらスロットに蓄えて (stash) その
+            # 長さを報告する。op_recv は stash から先に返す。
+            if sl.stash:
+                return len(sl.stash)
             try:
-                return sl.sock.pending()
+                data = sl.sock.recv(65536)
+            except (BlockingIOError, InterruptedError,
+                    ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                return 0
+            except ssl.SSLEOFError:
+                sl.eof = True
+                return 0
             except OSError:
                 return 0
+            if data:
+                sl.stash = data
+                return len(data)
+            sl.eof = True       # 相手が正常に閉じた
+            return 0
         try:
             data = sl.sock.recv(65536, socket.MSG_PEEK)
             return len(data)
@@ -334,6 +355,11 @@ class Host:
                 return -1, 0, 0, b"", 0
             peer_ip = struct.unpack(">I", socket.inet_aton(peer[0]))[0]
             return len(data), 0, peer_ip, data, peer[1]
+        if sl.tls and sl.stash:
+            # recv_avail の投機的読み取りで先取りした分から返す
+            data = sl.stash[:maxlen]
+            sl.stash = sl.stash[len(data):]
+            return len(data), 0, 0, data, 0
         if sl.eof:
             return 0, 0, 0, b"", 0
         # TLS では復号済みデータがライブラリ内部にだけ残っている
