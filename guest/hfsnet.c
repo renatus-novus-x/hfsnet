@@ -590,6 +590,17 @@ static long ti_connect(long *arg)
         set_namebuf_local(idx, &res);
         sock_state[idx] = ST_ESTABLISHED;
         sock_errstr[idx] = "";
+        if (usocks[idx].noblock)
+            /* ノンブロッキングでは、接続が即座に完了した場合でも
+               -1 を返して libsocket に EINPROGRESS として扱わせる。
+               libsocket の connect() は状態が 'E' (ESTABLISHED) でも
+               connect 中として登録し、poll() の POLLOUT は
+               sockstate 経由で完了を検出する。0 を返すと connect 中
+               として登録されず、poll() が socklen (送信可能バイト数)
+               の 0 待ちに落ちて完了を永遠に検出できない
+               (netcat-x68k の -T で実証。TLS はホスト側でハンド
+               シェイクまで終えてから 0 を返すため踏みやすい) */
+            return -1;
         return 0;
     }
     if (res.result != 1) {
