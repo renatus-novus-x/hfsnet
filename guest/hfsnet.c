@@ -470,8 +470,13 @@ static long ti_socket(long *arg)
        するので、アプリからは (0, 0, 0) や (0, 1, 0) が届く */
     if (arg[0] != 0)            /* PF_INET のみ */
         return -1;
-    if (arg[1] != 0 && arg[1] != 1 && arg[1] != 2)
-        return -1;              /* STREAM / DGRAM / RAW のみ */
+    /* 種別 8 / 9 は SOCK_STREAM_TLS (TLS をドライバ側で肩代わりする
+       ストリーム)。基数となる SOCK_STREAM の値が 0 の系 (elf2x68k) では
+       8、1 の系では 9 になる。どちらも受け付け、種別はそのままホストへ
+       伝える (実際の TLS 処理はホスト側が行う) */
+    if (arg[1] != 0 && arg[1] != 1 && arg[1] != 2 &&
+        arg[1] != 8 && arg[1] != 9)
+        return -1;              /* STREAM / DGRAM / RAW / TLS のみ */
     idx = alloc_sock();
     if (idx < 0)
         return -1;
