@@ -2,6 +2,7 @@
 // Python 版 hfsnethost.py の忠実な移植 + SOCK_RAW (ICMP 代理) + 統計。
 #include "engine.h"
 #include "platform.h"
+#include "tls.h"
 
 #include <algorithm>
 #include <cstring>
@@ -78,6 +79,8 @@ struct Engine::Slot {
     int state = ST_CLOSED;
     bool listening = false;
     bool eof = false;
+    bool tls = false;                   // SOCK_STREAM_TLS で開いた
+    tls::Session *tls_s = nullptr;      // ハンドシェイク後に有効
     int kind = 0;               // 0=TCP, 1=UDP, 2=RAW
     int proto = 0;              // RAW のプロトコル番号 (1=ICMP)
     uint32_t peer_ip = 0;       // RAW の宛先 (connect 記録用)
@@ -235,6 +238,14 @@ void Engine::refresh_state(Slot &sl)
         sl.state = ST_ESTABLISHED;
         return;
     }
+    if (sl.tls) {
+        // TLS では暗号化された生ソケットを覗き見できないので、
+        // 切断の検出は RECV が EOF を見ることに任せる
+        // (Python 版と同じ割り切り)
+        if (sl.eof)
+            sl.state = ST_CLOSE_WAIT;
+        return;
+    }
     if (sl.state == ST_SYN_SENT) {
         if (plat::writable(sl.sock, 0)) {
             if (plat::socket_error(sl.sock) == 0)
@@ -258,6 +269,11 @@ void Engine::refresh_state(Slot &sl)
 
 void Engine::close_slot(Slot &sl)
 {
+    if (sl.tls_s) {
+        tls::close(sl.tls_s);
+        sl.tls_s = nullptr;
+    }
+    sl.tls = false;
     if (sl.sock != plat::kInvalidSock)
         plat::close_sock(sl.sock);
     sl.sock = plat::kInvalidSock;
@@ -271,6 +287,8 @@ int Engine::recv_avail(Slot &sl)
 {
     if (sl.sock == plat::kInvalidSock || sl.listening)
         return 0;
+    if (sl.tls)
+        return tls::pending(sl.tls_s);
     return plat::peek_avail(sl.sock);
 }
 
@@ -330,6 +348,9 @@ void Engine::process(const std::vector<uint8_t> &raw)
         } else {
             sl.sock = plat::tcp_socket();
             sl.kind = 0;
+            // 種別 8 / 9 は SOCK_STREAM_TLS (基数 0 の系では 8、
+            // 1 の系では 9)。実処理は CONNECT のときにホスト側で行う
+            sl.tls = (arg == 8 || arg == 9);
             sl.state = ST_CLOSED;
             r.result = sl.sock != plat::kInvalidSock ? 0 : -1;
         }
@@ -339,6 +360,7 @@ void Engine::process(const std::vector<uint8_t> &raw)
             slot_info_[idx].used = r.result >= 0;
             slot_info_[idx].kind = sl.kind;
             slot_info_[idx].state = sl.state;
+            slot_info_[idx].tls = sl.tls;
         }
     } else if (op == OP_CLOSE) {
         close_slot(sl);
@@ -368,6 +390,57 @@ void Engine::process(const std::vector<uint8_t> &raw)
             sl.state = ST_ESTABLISHED;
         } else if (sl.sock == plat::kInvalidSock) {
             r.result = -1;
+        } else if (sl.tls) {
+            // TLS ソケット: TCP 接続と TLS ハンドシェイクをここで
+            // 済ませ、確立してから成功を返す。SNI と証明書の
+            // ホスト名照合には RESOLVE で得た名前を使う。
+            // 全体の上限は 10 秒 (ゲストの RPC 上限 15 秒の内側)
+            std::string name;
+            auto it = names_.find(addr);
+            if (it != names_.end())
+                name = it->second;
+            std::string err;
+            char ipbuf[32];
+            std::snprintf(ipbuf, sizeof(ipbuf), "%u.%u.%u.%u",
+                          (addr >> 24) & 255, (addr >> 16) & 255,
+                          (addr >> 8) & 255, addr & 255);
+            std::string disp = name.empty() ? ipbuf : name;
+            if (!tls::tunnel_connect(sl.sock, addr, name, port, 10000,
+                                     &err)) {
+                log_line("TLS connect to " + disp + ":" +
+                         std::to_string(port) + " failed: " + err);
+                sl.state = ST_CLOSED;
+                r.result = -1;
+            } else {
+                tls::Info info;
+                tls::Session *ss =
+                    tls::handshake(sl.sock, name, 10000, &info, &err);
+                if (!ss) {
+                    log_line("TLS handshake with " + disp + ":" +
+                             std::to_string(port) + " failed: " + err);
+                    sl.state = ST_CLOSED;
+                    r.result = -1;
+                } else {
+                    sl.tls_s = ss;
+                    sl.state = ST_ESTABLISHED;
+                    uint32_t lip = 0;
+                    uint16_t lport = 0;
+                    plat::local_endpoint(sl.sock, &lip, &lport);
+                    r.result = 0;
+                    r.aux = lip;
+                    r.port = lport;
+                    log_line("TLS established: " + disp + ":" +
+                             std::to_string(port) + " " + info.version +
+                             " " + info.cipher);
+                    std::lock_guard<std::mutex> lk(stat_mtx_);
+                    slot_info_[idx].tls_name = name;
+                    slot_info_[idx].tls_version = info.version;
+                    slot_info_[idx].tls_cipher = info.cipher;
+                    slot_info_[idx].tls_subject = info.subject;
+                    slot_info_[idx].tls_issuer = info.issuer;
+                    slot_info_[idx].tls_expires = info.expires;
+                }
+            }
         } else {
             int err = plat::connect_ex(sl.sock, addr, port);
             uint32_t lip = 0;
@@ -411,6 +484,33 @@ void Engine::process(const std::vector<uint8_t> &raw)
             refresh_state(sl);
             if (sl.state != ST_ESTABLISHED && sl.state != ST_CLOSE_WAIT) {
                 r.result = -1;
+            } else if (sl.tls) {
+                int sent = 0;
+                bool failed = false;
+                uint64_t deadline = plat::now_ms() + SEND_WAIT_MS;
+                while (sent < (int)payload.size()) {
+                    int n = tls::send(sl.tls_s, payload.data() + sent,
+                                      (int)payload.size() - sent);
+                    if (n == -2) {
+                        if (plat::now_ms() >= deadline)
+                            break;
+                        plat::sleep_ms(5);
+                        continue;
+                    }
+                    if (n < 0) {
+                        failed = sent == 0;
+                        break;
+                    }
+                    if (n == 0)
+                        break;
+                    sent += n;
+                }
+                if (failed)
+                    r.result = -1;
+                else if (sent == 0 && !payload.empty())
+                    r.result = -2;
+                else
+                    r.result = sent;
             } else {
                 int sent = 0;
                 bool failed = false;
@@ -476,7 +576,36 @@ void Engine::process(const std::vector<uint8_t> &raw)
                 }
             }
         } else {                        // TCP
-            if (sl.eof) {
+            if (sl.tls) {
+                if (sl.eof) {
+                    r.result = 0;
+                } else {
+                    // 復号済みデータがライブラリ内に残っていれば、
+                    // 生ソケットが読み取り可能でなくてもすぐ読める
+                    if (tls::pending(sl.tls_s) <= 0)
+                        plat::readable(sl.sock, RECV_WAIT_MS);
+                    if (tls::pending(sl.tls_s) <= 0 &&
+                        !plat::readable(sl.sock, 0)) {
+                        r.result = -2;
+                    } else {
+                        std::vector<uint8_t> buf(length);
+                        int n = tls::recv(sl.tls_s, buf.data(), (int)length);
+                        if (n == -2)
+                            r.result = -2;
+                        else if (n < 0)
+                            r.result = -1;
+                        else if (n == 0) {
+                            sl.eof = true;
+                            sl.state = ST_CLOSE_WAIT;
+                            r.result = 0;
+                        } else {
+                            r.result = n;
+                            buf.resize(n);
+                            r.payload = std::move(buf);
+                        }
+                    }
+                }
+            } else if (sl.eof) {
                 r.result = 0;
             } else if (!plat::readable(sl.sock, RECV_WAIT_MS)) {
                 refresh_state(sl);
@@ -544,6 +673,8 @@ void Engine::process(const std::vector<uint8_t> &raw)
         uint32_t ip = plat::resolve_ipv4(name, &ok);
         r.result = ok ? 0 : -1;
         r.aux = ok ? ip : 0;
+        if (ok)
+            names_[ip] = name;          // TLS の SNI / 照合用に覚える
     } else if (op == OP_BIND) {
         if (sl.kind == 2 || sl.sock == plat::kInvalidSock) {
             r.result = -1;

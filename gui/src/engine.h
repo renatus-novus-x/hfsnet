@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -25,6 +26,14 @@ struct SlotInfo {
     uint32_t peer_ip = 0;       // ネットワークバイトオーダ
     uint16_t peer_port = 0;     // ホストバイトオーダ
     uint64_t tx = 0, rx = 0;    // ペイロードのバイト数
+    // TLS ソケット (SOCK_STREAM_TLS) の情報。tls のときだけ有効。
+    bool tls = false;
+    std::string tls_name;       // SNI / 証明書照合に使ったホスト名
+    std::string tls_version;    // 例 "TLSv1.3"
+    std::string tls_cipher;     // 例 "TLS1-3-AES-256-GCM-SHA384"
+    std::string tls_subject;    // 証明書の subject
+    std::string tls_issuer;     // 証明書の issuer
+    std::string tls_expires;    // 証明書の有効期限 "YYYY-MM-DD"
 };
 
 struct Snapshot {
@@ -83,6 +92,7 @@ private:
     std::string folder_;
     std::string req_path_, res_path_, tmp_path_;
     std::vector<Slot> slots_;
+    std::map<uint32_t, std::string> names_;   // RESOLVE の IP→名前 (TLS の SNI 用)
     uint32_t last_seq_ = 0;
     bool have_seq_ = false;
     std::shared_ptr<RawPacketQ> raw_;
