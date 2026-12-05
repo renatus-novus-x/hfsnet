@@ -33,6 +33,16 @@ nativefiledialog-extended
   Text: licenses/nativefiledialog-extended.txt
   Used for: the folder picker dialog of hfsnet-host.
 
+Mbed TLS
+  Copyright (c) The Mbed TLS Contributors
+  License: Apache License 2.0 (dual-licensed as Apache-2.0 OR
+  GPL-2.0-or-later; hfsnet uses it under the Apache License 2.0)
+  Text: licenses/mbedtls.txt
+  Used for: the TLS implementation of hfsnet-host (the offloaded
+  TLS connections). Version 3.6.2, bundled unmodified in
+  gui/third_party/mbedtls (tests, programs and documentation
+  omitted).
+
 IPAex Gothic font (IPAexゴシック)
   Copyright (c) Information-technology Promotion Agency, Japan (IPA)
   License: IPA Font License Agreement v1.0
