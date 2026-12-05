@@ -81,6 +81,8 @@ struct Engine::Slot {
     bool eof = false;
     bool tls = false;                   // SOCK_STREAM_TLS で開いた
     tls::Session *tls_s = nullptr;      // ハンドシェイク後に有効
+    std::vector<uint8_t> tls_stash;     // recv_avail の投機的読み取りで先取りした受信データ
+    size_t tls_stash_pos = 0;
     int kind = 0;               // 0=TCP, 1=UDP, 2=RAW
     int proto = 0;              // RAW のプロトコル番号 (1=ICMP)
     uint32_t peer_ip = 0;       // RAW の宛先 (connect 記録用)
@@ -281,14 +283,41 @@ void Engine::close_slot(Slot &sl)
     sl.listening = false;
     sl.eof = false;
     sl.kind = 0;
+    sl.tls_stash.clear();
+    sl.tls_stash_pos = 0;
 }
 
 int Engine::recv_avail(Slot &sl)
 {
     if (sl.sock == plat::kInvalidSock || sl.listening)
         return 0;
-    if (sl.tls)
-        return tls::pending(sl.tls_s);
+    if (sl.tls) {
+        // 復号済みの残量 (pending) だけでは、届いているのに未復号の
+        // レコードを永遠に検出できず、poll() で受信を待つアプリが
+        // 受信に進まない (netcat-x68k の -T で実証)。かといって生
+        // ソケットの読み取り可能をそのまま受信可能とみなすと、
+        // TLS 1.3 のセッションチケット等のアプリデータでない
+        // レコードでも誤検出する。そこで、ここで実際に読む試みを
+        // 行い (投機的読み取り)、アプリデータが得られたらスロット
+        // に蓄えて (tls_stash) その長さを報告する。OP_RECV は
+        // stash から先に返す。
+        if (sl.tls_stash_pos < sl.tls_stash.size())
+            return (int)(sl.tls_stash.size() - sl.tls_stash_pos);
+        int p = tls::pending(sl.tls_s);
+        if (p > 0)
+            return p;
+        std::vector<uint8_t> buf(16384);
+        int n = tls::try_recv(sl.tls_s, buf.data(), (int)buf.size());
+        if (n > 0) {
+            buf.resize((size_t)n);
+            sl.tls_stash = std::move(buf);
+            sl.tls_stash_pos = 0;
+            return n;
+        }
+        if (n == 0)
+            sl.eof = true;
+        return 0;
+    }
     return plat::peek_avail(sl.sock);
 }
 
@@ -577,7 +606,19 @@ void Engine::process(const std::vector<uint8_t> &raw)
             }
         } else {                        // TCP
             if (sl.tls) {
-                if (sl.eof) {
+                if (sl.tls_stash_pos < sl.tls_stash.size()) {
+                    // recv_avail の投機的読み取りで先取りした分から返す
+                    size_t avail = sl.tls_stash.size() - sl.tls_stash_pos;
+                    size_t n = avail < (size_t)length ? avail : (size_t)length;
+                    r.payload.assign(sl.tls_stash.begin() + sl.tls_stash_pos,
+                                     sl.tls_stash.begin() + sl.tls_stash_pos + n);
+                    sl.tls_stash_pos += n;
+                    if (sl.tls_stash_pos >= sl.tls_stash.size()) {
+                        sl.tls_stash.clear();
+                        sl.tls_stash_pos = 0;
+                    }
+                    r.result = (long)n;
+                } else if (sl.eof) {
                     r.result = 0;
                 } else {
                     // 復号済みデータがライブラリ内に残っていれば、

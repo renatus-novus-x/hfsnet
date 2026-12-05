@@ -472,6 +472,25 @@ int pending(Session *ss)
     return (int)mbedtls_ssl_get_bytes_avail(&ss->ssl);
 }
 
+int try_recv(Session *ss, uint8_t *buf, int len)
+{
+    if (!ss || !ss->live)
+        return -1;
+    // ほぼ待たない。届いているレコードは mbedTLS が内部で処理し、
+    // アプリデータが無ければ WANT_READ が返る (TLS 1.3 のセッション
+    // チケット等のアプリデータでないレコードはここで吸収される)。
+    ss->bio.deadline = plat::now_ms() + 2;
+    int r = mbedtls_ssl_read(&ss->ssl, buf, (size_t)len);
+    if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE ||
+        r == MBEDTLS_ERR_SSL_TIMEOUT)
+        return -2;
+    if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == 0)
+        return 0;
+    if (r < 0)
+        return -1;
+    return r;
+}
+
 void close(Session *ss)
 {
     if (!ss)

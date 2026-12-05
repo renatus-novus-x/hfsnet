@@ -42,6 +42,7 @@ Session *handshake(plat::sock_t s, const std::string &hostname,
 //         -2 = 今はできない (WANT_READ / WANT_WRITE)
 int send(Session *ss, const uint8_t *data, int len);
 int recv(Session *ss, uint8_t *buf, int len);
+int try_recv(Session *ss, uint8_t *buf, int len);  // 待たずに読む試み (受信可能量の判定用)
 int pending(Session *ss);       // 復号済みで未読のバイト数
 void close(Session *ss);        // TLS の後片付け (ソケット自体は閉じない)
 
