@@ -434,14 +434,34 @@ int run_gui(Settings settings)
                 ImGui::TableSetColumnIndex(0);
                 ImGui::Text("%zu", i);
                 ImGui::TableSetColumnIndex(1);
-                ImGui::TextUnformatted(KIND_NAMES[in.kind]);
+                if (in.tls)
+                    ImGui::TextUnformatted("TCP+TLS");
+                else
+                    ImGui::TextUnformatted(KIND_NAMES[in.kind]);
                 ImGui::TableSetColumnIndex(2);
                 ImGui::TextUnformatted(
                     (in.state >= 0 && in.state <= 5) ? STATE_NAMES[in.state]
                                                      : "?");
                 ImGui::TableSetColumnIndex(3);
-                ImGui::TextUnformatted(
-                    ip_str(in.peer_ip, in.peer_port).c_str());
+                if (in.tls && !in.tls_name.empty())
+                    ImGui::Text("%s (%s)", in.tls_name.c_str(),
+                                ip_str(in.peer_ip, in.peer_port).c_str());
+                else
+                    ImGui::TextUnformatted(
+                        ip_str(in.peer_ip, in.peer_port).c_str());
+                if (in.tls && ImGui::IsItemHovered() &&
+                    !in.tls_version.empty()) {
+                    ImGui::BeginTooltip();
+                    ImGui::Text("%s  %s", in.tls_version.c_str(),
+                                in.tls_cipher.c_str());
+                    if (!in.tls_subject.empty())
+                        ImGui::Text("Cert: %s", in.tls_subject.c_str());
+                    if (!in.tls_issuer.empty())
+                        ImGui::Text("Issuer: %s", in.tls_issuer.c_str());
+                    if (!in.tls_expires.empty())
+                        ImGui::Text("Expires: %s", in.tls_expires.c_str());
+                    ImGui::EndTooltip();
+                }
                 ImGui::TableSetColumnIndex(4);
                 ImGui::Text("%llu", (unsigned long long)in.tx);
                 ImGui::TableSetColumnIndex(5);
