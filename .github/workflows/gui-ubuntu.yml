@@ -13,6 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Download IPAex font (for the release package)
+        run: |
+          curl -sSL -o ipaexg.zip https://moji.or.jp/wp-content/ipafont/IPAexfont/ipaexg00401.zip
+          unzip -o ipaexg.zip 'ipaexg00401/ipaexg.ttf'
+          echo "56123629c918115655556704aeb22838  ipaexg00401/ipaexg.ttf" | md5sum -c -
+      - name: Upload IPAex font
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfsnet-font-ipaex
+          path: ipaexg00401/ipaexg.ttf
       - name: Install build dependencies
         run: |
           sudo apt-get update
