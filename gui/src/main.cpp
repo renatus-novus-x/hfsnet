@@ -300,6 +300,8 @@ int run_gui(Settings settings)
     // ---- 起動時の動作 ----
     // フォルダがあり、自動開始が有効なら、そのまま開始する。
     // フォルダが消えている場合は開始せず、理由をログに残す。
+    // フォルダが未指定なら、理由を説明するウェルカム画面を出す
+    // (ループ内でポップアップとして表示する)。
     auto try_autostart = [&]() {
         if (settings.folder.empty())
             return;
@@ -313,6 +315,7 @@ int run_gui(Settings settings)
                      settings.folder);
         }
     };
+    bool welcome_pending = settings.folder.empty();
     try_autostart();
 
     while (!glfwWindowShouldClose(window)) {
@@ -358,6 +361,48 @@ int run_gui(Settings settings)
             }
             ImGui::EndMenuBar();
         }
+        if (welcome_pending) {
+            ImGui::OpenPopup("welcome");
+            welcome_pending = false;
+        }
+        ImGui::SetNextWindowPos(ImVec2(wpx * 0.5f, hpx * 0.5f),
+                                ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (ImGui::BeginPopupModal("welcome", nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize |
+                                       ImGuiWindowFlags_NoTitleBar)) {
+            ImGui::SetWindowFontScale(1.35f);
+            ImGui::TextUnformatted(i18n::s(Str::WelcomeTitle));
+            ImGui::SetWindowFontScale(1.0f);
+            ImGui::Dummy(ImVec2(0, 6));
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 500);
+            ImGui::TextUnformatted(i18n::s(Str::WelcomeBody));
+            ImGui::PopTextWrapPos();
+            ImGui::Dummy(ImVec2(0, 4));
+            ImGui::TextDisabled("%s", i18n::s(Str::WelcomeNote));
+            ImGui::Dummy(ImVec2(0, 10));
+            if (ImGui::Button(i18n::s(Str::WelcomeChoose), ImVec2(210, 0))) {
+                nfdchar_t *out = nullptr;
+                nfdresult_t res = NFD_PickFolder(&out, nullptr);
+                if (res == NFD_OKAY && out) {
+                    std::snprintf(folder_buf, sizeof(folder_buf), "%s", out);
+                    settings.folder = folder_buf;
+                    save_settings(settings);
+                    NFD_FreePath(out);
+                    ImGui::CloseCurrentPopup();
+                    try_autostart();
+                } else if (res == NFD_ERROR) {
+                    // ダイアログ基盤が無い環境では、理由をログに残して
+                    // メイン画面へ戻る (参照ボタンで再試行できる)
+                    sink.add(i18n::s(Str::DialogFailed));
+                    ImGui::CloseCurrentPopup();
+                }
+                // キャンセル時はウェルカム画面に戻る (何もしない)
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(i18n::s(Str::WelcomeLater), ImVec2(150, 0)))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
         if (show_about) {
             ImGui::OpenPopup("about");
             show_about = false;
@@ -397,10 +442,15 @@ int run_gui(Settings settings)
         ImGui::SameLine();
         if (!sn.running) {
             if (ImGui::Button(i18n::s(Str::Start), ImVec2(90, 0))) {
-                engine.set_poll_ms(settings.poll_ms);
-                engine.start(folder_buf);
-                settings.folder = folder_buf;
-                save_settings(settings);
+                if (folder_buf[0] == '\0') {
+                    // フォルダ未指定で開始はできないので、案内を出し直す
+                    welcome_pending = true;
+                } else {
+                    engine.set_poll_ms(settings.poll_ms);
+                    engine.start(folder_buf);
+                    settings.folder = folder_buf;
+                    save_settings(settings);
+                }
             }
         } else {
             if (ImGui::Button(i18n::s(Str::Stop), ImVec2(90, 0)))
@@ -426,6 +476,9 @@ int run_gui(Settings settings)
         ImGui::SameLine();
         ImGui::Text("  %s: %llu", i18n::s(Str::StatePolls),
                     (unsigned long long)sn.state_polls);
+        if (!sn.running && folder_buf[0] == '\0')
+            ImGui::TextColored(ImVec4(1.0f, 0.62f, 0.15f, 1.0f), "%s",
+                               i18n::s(Str::FolderUnset));
         ImGui::Text("%s: %s    %s: %s", i18n::s(Str::TxTotal),
                     byte_str(sn.tx_total).c_str(), i18n::s(Str::RxTotal),
                     byte_str(sn.rx_total).c_str());
