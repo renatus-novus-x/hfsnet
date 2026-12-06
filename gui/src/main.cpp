@@ -23,6 +23,7 @@ struct Settings {
     Lang lang = Lang::Ja;
     std::string folder;
     int poll_ms = 10;
+    bool autostart = true;
 };
 
 Settings load_settings()
@@ -37,6 +38,8 @@ Settings load_settings()
             st.lang = std::strstr(line, "en") ? Lang::En : Lang::Ja;
         else if (std::strncmp(line, "poll_ms=", 8) == 0)
             st.poll_ms = std::atoi(line + 8);
+        else if (std::strncmp(line, "autostart=", 10) == 0)
+            st.autostart = std::atoi(line + 10) != 0;
         else if (std::strncmp(line, "folder=", 7) == 0) {
             st.folder = line + 7;
             while (!st.folder.empty() &&
@@ -53,9 +56,9 @@ void save_settings(const Settings &st)
     FILE *f = std::fopen(g_settings_path.c_str(), "w");
     if (!f)
         return;
-    std::fprintf(f, "lang=%s\nfolder=%s\npoll_ms=%d\n",
+    std::fprintf(f, "lang=%s\nfolder=%s\npoll_ms=%d\nautostart=%d\n",
                  st.lang == Lang::En ? "en" : "ja", st.folder.c_str(),
-                 st.poll_ms);
+                 st.poll_ms, st.autostart ? 1 : 0);
     std::fclose(f);
 }
 
