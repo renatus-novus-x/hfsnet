@@ -16,6 +16,11 @@ option(HFSNET_BUILD_GUI "GUI をビルドする" ON)
 # ---- mbedTLS (TLS ソケット用に同梱。プログラムとテストは作らない) ----
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+# mbedTLS 3.6.2 のコードは GCC 15 以降 / 新しい Clang の
+# -Wunterminated-string-initialization に引っかかる (TLS 1.3 のラベル配列)。
+# 上流は警告をエラー扱いするのが既定だが、同梱ソースには手を入れない方針
+# なので、こちら側でエラー化だけを止める。
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls)
 
 # ---- エンジン (全プラットフォーム共通) ----
