@@ -16,6 +16,8 @@ enum class Str {
     StatePolls, ClearLog,
     AboutText,
     DialogFailed, FontMissing,
+    AutoStart, AutoStarted, FolderMissing, FolderUnset,
+    WelcomeTitle, WelcomeBody, WelcomeChoose, WelcomeNote, WelcomeLater,
     Count
 };
 

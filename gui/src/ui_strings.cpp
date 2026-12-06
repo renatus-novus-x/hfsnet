@@ -24,6 +24,14 @@ const char *JA[static_cast<size_t>(Str::Count)] = {
     "フォルダを入力欄へドラッグ&ドロップしてください。",
     "日本語フォントが見つからないため、表示を English に切り替えました。"
     "日本語で使うには日本語フォント (例: fonts-noto-cjk) が必要です。",
+    "起動時に自動で開始", "自動で開始しました: ",
+    "フォルダが見つかりません: ", "フォルダが選ばれていません",
+    "共有フォルダの設定",
+    "hfsnet は、共有フォルダを介して X68000 とホストの間でファイルを"
+    "やり取りし、ネットワーク通信を中継します。\n"
+    "まず、その共有フォルダを指定してください。",
+    "フォルダーを選択...", "指定したフォルダは、次回から自動で使われます。",
+    "あとで設定する",
 };
 
 const char *EN[static_cast<size_t>(Str::Count)] = {
@@ -44,6 +52,15 @@ const char *EN[static_cast<size_t>(Str::Count)] = {
     "drag & drop a folder onto the path field.",
     "No Japanese font found, so the UI was switched to English. "
     "Install a Japanese font (e.g. fonts-noto-cjk) to use Japanese.",
+    "Start automatically at launch", "Started automatically: ",
+    "Folder not found: ", "No folder selected",
+    "Shared folder setup",
+    "hfsnet exchanges files between the X68000 and the host through a "
+    "shared folder, and relays network traffic.\n"
+    "First, choose that shared folder.",
+    "Choose Folder...", "The folder you choose will be used automatically "
+    "from the next launch.",
+    "Set up later",
 };
 } // namespace
 
