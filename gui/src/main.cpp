@@ -297,6 +297,24 @@ int run_gui(Settings settings)
                   settings.folder.c_str());
     bool show_about = false;
 
+    // ---- 起動時の動作 ----
+    // フォルダがあり、自動開始が有効なら、そのまま開始する。
+    // フォルダが消えている場合は開始せず、理由をログに残す。
+    auto try_autostart = [&]() {
+        if (settings.folder.empty())
+            return;
+        if (!std::filesystem::is_directory(settings.folder)) {
+            sink.add(std::string(i18n::s(Str::FolderMissing)) +
+                     settings.folder);
+        } else if (settings.autostart) {
+            engine.set_poll_ms(settings.poll_ms);
+            engine.start(settings.folder);
+            sink.add(std::string(i18n::s(Str::AutoStarted)) +
+                     settings.folder);
+        }
+    };
+    try_autostart();
+
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         ImGui_ImplOpenGL3_NewFrame();
@@ -388,6 +406,8 @@ int run_gui(Settings settings)
             if (ImGui::Button(i18n::s(Str::Stop), ImVec2(90, 0)))
                 engine.stop();
         }
+        if (ImGui::Checkbox(i18n::s(Str::AutoStart), &settings.autostart))
+            save_settings(settings);
         ImGui::BeginDisabled(sn.running);
         ImGui::SetNextItemWidth(120);
         if (ImGui::InputInt(i18n::s(Str::PollInterval), &settings.poll_ms)) {
