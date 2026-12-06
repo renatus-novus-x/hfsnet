@@ -20,6 +20,11 @@ jobs:
         run: |
           cmake -S gui -B gui/build-ci -DCMAKE_BUILD_TYPE=Release
           cmake --build gui/build-ci --config Release -j3
+      - name: Upload GUI binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfsnet-host-windows
+          path: gui/build-ci/Release/hfsnet-host.exe
       - name: Build headless engine
         run: |
           cmake -S gui -B gui/build-ci-headless -DCMAKE_BUILD_TYPE=Release -DHFSNET_BUILD_GUI=OFF
