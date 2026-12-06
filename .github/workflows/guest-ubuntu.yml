@@ -1,0 +1,27 @@
+name: Guest driver (Ubuntu)
+
+on:
+  push:
+    paths:
+      - "guest/**"
+      - ".github/workflows/guest-ubuntu.yml"
+  workflow_dispatch:
+
+jobs:
+  guest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download elf2x68k toolchain (20261004)
+        run: |
+          curl -sSL -o /tmp/elf2x68k.tar.bz2 https://github.com/yunkya2/elf2x68k/releases/download/20261004/elf2x68k-Linux-20261004.tar.bz2
+          tar -xjf /tmp/elf2x68k.tar.bz2 -C /tmp
+      - name: Build guest driver
+        run: |
+          export PATH=/tmp/m68k-xelf/bin:$PATH
+          make -C guest
+      - name: Upload guest driver
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfsnet-guest
+          path: guest/hfsnet.x
