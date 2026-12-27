@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "gui/**"
+      - "assets/icons/hfsnet.icns"
       - "test/**"
       - ".github/workflows/gui-macos.yml"
   workflow_dispatch:
@@ -13,24 +14,17 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build GUI (macOS)
+      - name: Build GUI app bundle (universal)
         run: |
           cmake -S gui -B gui/build-ci -DCMAKE_BUILD_TYPE=Release
           cmake --build gui/build-ci -j3
-      - name: Upload GUI binary
+          ditto -c -k --keepParent gui/build-ci/hfsnet-host.app \
+            hfsnet-host-macos.zip
+      - name: Upload GUI app bundle
         uses: actions/upload-artifact@v4
         with:
           name: hfsnet-host-macos
-          path: gui/build-ci/hfsnet-host
-      - name: Build GUI (macOS, Intel)
-        run: |
-          cmake -S gui -B gui/build-ci-intel -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
-          cmake --build gui/build-ci-intel -j3
-      - name: Upload GUI binary (Intel)
-        uses: actions/upload-artifact@v4
-        with:
-          name: hfsnet-host-macos-intel
-          path: gui/build-ci-intel/hfsnet-host
+          path: hfsnet-host-macos.zip
       - name: Build headless engine
         run: |
           cmake -S gui -B gui/build-ci-headless -DCMAKE_BUILD_TYPE=Release -DHFSNET_BUILD_GUI=OFF
