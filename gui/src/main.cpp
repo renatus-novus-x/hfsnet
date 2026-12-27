@@ -18,6 +18,28 @@ namespace {
 
 // ---- 設定 (言語とフォルダを小さな ini に残す) ----
 std::string g_settings_path = "hfsnet-host.ini";
+// ImGui のレイアウト保存先。空なら ImGui 既定 (カレントの imgui.ini)。
+std::string g_imgui_ini_path;
+
+// macOS の .app を Finder から起動するとカレントディレクトリが "/"
+// になるため、設定は ~/Library/Application Support/hfsnet/ に置く。
+// 他 OS (と GUI なしビルド) は従来どおりカレントディレクトリの ini。
+void init_settings_paths()
+{
+#if defined(__APPLE__) && !defined(HFSNET_NO_GUI)
+    const char *home = std::getenv("HOME");
+    if (!home || !*home)
+        return;
+    std::filesystem::path dir = std::filesystem::path(home) /
+                                "Library/Application Support/hfsnet";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (ec)
+        return;
+    g_settings_path = (dir / "hfsnet-host.ini").string();
+    g_imgui_ini_path = (dir / "imgui.ini").string();
+#endif
+}
 
 struct Settings {
     Lang lang = Lang::Ja;
@@ -30,6 +52,10 @@ Settings load_settings()
 {
     Settings st;
     FILE *f = std::fopen(g_settings_path.c_str(), "r");
+    if (!f && g_settings_path != "hfsnet-host.ini")
+        // 旧版がカレントディレクトリに残した ini を一度だけ読み継ぐ
+        // (保存は新しい置き場所へ行く)。
+        f = std::fopen("hfsnet-host.ini", "r");
     if (!f)
         return st;
     char line[600];
@@ -275,6 +301,8 @@ int run_gui(Settings settings)
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    if (!g_imgui_ini_path.empty())
+        ImGui::GetIO().IniFilename = g_imgui_ini_path.c_str();
     ImGui::StyleColorsDark();
     bool jp_font_ok = load_japanese_font();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -589,6 +617,7 @@ int run_gui(Settings settings)
 
 int main(int argc, char **argv)
 {
+    init_settings_paths();
     Settings settings = load_settings();
     bool headless = false;
     std::string folder;
