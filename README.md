@@ -86,9 +86,11 @@ XM6 TypeG の **Windrv** や X68000Z のファイル共有機能など、双方�
 1. [Releases](https://github.com/renatus-novus-x/hfsnet/releases) から、
    使う OS の ZIP（Windows / Linux / macOS）をダウンロードして展開する
 2. ホスト側アプリを起動する（GUI 版と Python 版のどちらか一方でよい）
-   - GUI 版（推奨）: `hfsnet-host` を起動し、エミュレータが使っている
-     共有フォルダ（XEiJ の HFS フォルダ、WebX68k の HostFS フォルダ）を
-     選んで「開始」を押す
+   - GUI 版（推奨）: `hfsnet-host`（macOS では `hfsnet-host.app`）を
+     起動し、エミュレータが使っている共有フォルダ（XEiJ の HFS
+     フォルダ、WebX68k の HostFS フォルダ）を選んで「開始」を押す。
+     macOS では初回起動時に「開発元を確認できません」と出るので、
+     右クリック→「開く」で許可してください（2回目以降は不要）
    - Python 版: `python3 hfsnethost.py <共有フォルダのパス>`
      （Python 3、標準ライブラリのみ。ICMP は扱わないので、
      ping.x を使う場合は GUI 版を使ってください）

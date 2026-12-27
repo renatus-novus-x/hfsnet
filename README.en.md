@@ -91,9 +91,12 @@ Steps:
    [Releases](https://github.com/renatus-novus-x/hfsnet/releases)
    and extract it
 2. Start the host-side application (either the GUI host or the Python host — only one of them)
-   - GUI host (recommended): launch `hfsnet-host`, select the shared
-     folder the emulator uses (the HFS folder for XEiJ, the HostFS
-     folder for WebX68k), and press Start
+   - GUI host (recommended): launch `hfsnet-host`
+     (`hfsnet-host.app` on macOS), select the shared folder the
+     emulator uses (the HFS folder for XEiJ, the HostFS folder for
+     WebX68k), and press Start. On macOS the first launch is blocked
+     as coming from an unidentified developer; right-click the app
+     and choose Open to allow it (only needed once)
    - Python host: `python3 hfsnethost.py <path to the shared folder>`
      (Python 3, standard library only. It does not handle ICMP,
      so use the GUI host if you want ping.x)
