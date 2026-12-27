@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>hfsnet-host</string>
+  <key>CFBundleDisplayName</key>
+  <string>hfsnet-host</string>
+  <key>CFBundleExecutable</key>
+  <string>hfsnet-host</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.github.renatus-novus-x.hfsnet-host</string>
+  <key>CFBundleVersion</key>
+  <string>@PROJECT_VERSION@</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@PROJECT_VERSION@</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleIconFile</key>
+  <string>hfsnet.icns</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>hfsnet uses the shared folder you select on the Desktop.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>hfsnet uses the shared folder you select in Documents.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>hfsnet uses the shared folder you select in Downloads.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>hfsnet uses the shared folder you select on removable volumes.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>hfsnet uses the shared folder you select on network volumes.</string>
+</dict>
+</plist>

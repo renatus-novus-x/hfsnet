@@ -6,7 +6,22 @@
 # nativefiledialog-extended)。エンジンだけを試す場合は
 #   -DHFSNET_BUILD_GUI=OFF で GUI なし (ヘッドレス専用) になる。
 cmake_minimum_required(VERSION 3.20)
-project(hfsnet-host C CXX)
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+  # Universal binary so one .app runs on Intel and Apple Silicon.
+  # Must be set before project() to take effect; an explicit
+  # -DCMAKE_OSX_ARCHITECTURES=... still wins.
+  if(NOT DEFINED CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64" CACHE STRING
+        "macOS architectures")
+  endif()
+  if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING
+        "macOS deployment target")
+  endif()
+endif()
+# Version is also shown in the macOS bundle (Info.plist).  Keep in
+# step with HFSNET_VERSION in guest/hfsnet.c at release time.
+project(hfsnet-host VERSION 0.7.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,6 +98,31 @@ if(HFSNET_BUILD_GUI)
     if(WIN32)
         # アプリケーションアイコンを exe のリソースに埋め込む
         target_sources(hfsnet-host PRIVATE hfsnet.rc)
+    endif()
+    if(APPLE)
+        # .app bundle: double-click launch with icon.  The guest
+        # files stay outside the bundle (users copy them to the
+        # X68000 side), next to hfsnet-host.app in the ZIP.
+        set(HFSNET_ICNS
+            ${CMAKE_CURRENT_SOURCE_DIR}/../assets/icons/hfsnet.icns)
+        set_source_files_properties(${HFSNET_ICNS} PROPERTIES
+            MACOSX_PACKAGE_LOCATION Resources)
+        target_sources(hfsnet-host PRIVATE ${HFSNET_ICNS})
+        configure_file(macos/Info.plist.in
+                       ${CMAKE_CURRENT_BINARY_DIR}/Info.plist @ONLY)
+        set_target_properties(hfsnet-host PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_INFO_PLIST
+                ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
+        # Ad-hoc signature: no Developer ID (the project is not in
+        # the Apple Developer Program), but arm64 requires a
+        # signature to run at all and the bundle stays internally
+        # consistent.  Gatekeeper still asks the user to allow the
+        # app manually on first launch.
+        add_custom_command(TARGET hfsnet-host POST_BUILD
+            COMMAND codesign --force --sign -
+                    $<TARGET_BUNDLE_DIR:hfsnet-host>
+            COMMENT "Ad-hoc signing hfsnet-host.app")
     endif()
     target_include_directories(hfsnet-host PRIVATE
         src ${IMGUI_DIR} ${IMGUI_DIR}/backends)
