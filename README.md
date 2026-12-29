@@ -11,7 +11,7 @@ Human68k 向け inetd.x 互換 TCP/IP ドライバ（HFS 経由）
 ## これは何か
 
 hfsnet は、X68000 / Human68k に TCP/IP 通信を持ち込むためのドライバです。
-ホストファイルシステム機能（XEiJ の **HFS**、WebX68k の **HostFS**、ix68k の **HOSTDRV** 等）
+ホストファイルシステム機能（XEiJ の **HFS**、WebX68k の **HostFS**、ix68k の **HOSTDRV**、MPX68K の**共有フォルダ**等）
 だけを使って、
 計測技研 **inetd.x 互換 API**（TCP/IP ドライバの呼び出し規約、いわゆる
 TI エントリ）を提供します。XEiJ と WebX68k と ix68k に関しては、追加
@@ -28,7 +28,8 @@ TI エントリ）を提供します。XEiJ と WebX68k と ix68k に関して�
 TI 呼び出しを共有フォルダ内のファイルのやり取りに翻訳し、ホスト側の
 アプリが実際のソケットを操作します。エミュレータ固有の機能は一切
 使わず、使うのは通常のファイル読み書きだけです。そのため実機でも、
-XM6 TypeG の **Windrv** や X68000Z のファイル共有機能など、双方向に
+XM6 TypeG の **Windrv**、MPX68K の**共有フォルダ（WindrvXM）**や
+X68000Z のファイル共有機能など、双方向に
 読み書きできる共有フォルダがあれば同じ仕組みで動きます。
 
 ![hfsnet の仕組み](assets/overview.png)
@@ -111,6 +112,11 @@ XM6 TypeG の **Windrv** や X68000Z のファイル共有機能など、双方�
 - ネットワークアプリを実行している最中は解除しないでください
   （アプリ側がドライバの入口を覚えている場合があるため）
 
+MPX68K で使う場合は、HDD → Shared Folder → Choose Folder… で
+共有フォルダを選び、Allow Writing を有効にしてください。ゲスト側は
+`CONFIG.SYS` に `DEVICE = WindrvXM.SYS` の記述が必要です
+（`WindrvXM.SYS` は MPX68K には含まれません）。
+
 ### ホスト側のポーリング間隔（任意）
 
 ホスト側アプリは、ゲストからの要求ファイルを見張る間隔が既定で
@@ -146,6 +152,9 @@ SNTP 時刻取得を確認しています。実機（X68000Z XVI）での iperf
 イーサネット機能を持たない ix68k でも、HOSTDRV の共有フォルダ経由で
 hfsnet が動作します。httpclient.x、iperf.x、WebXpression Plus の
 動作を確認済みです（iperf クライアントで 0.77 Mb/s）。
+
+macOS 用エミュレータ MPX68K でも、共有フォルダ（WindrvXM）経由で
+hfsnet が動作します。httpsget.x の HTTPS 取得を確認済みです。
 
 ## 既知の限界
 

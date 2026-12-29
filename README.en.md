@@ -11,7 +11,7 @@ inetd.x-compatible TCP/IP driver for Human68k over HFS (Host File Systems)
 ## What is this?
 
 hfsnet is a driver that brings TCP/IP networking to the X68000 /
-Human68k. Using only the host file system feature (such as XEiJ's **HFS**, WebX68k's **HostFS**, or ix68k's **HOSTDRV**),
+Human68k. Using only the host file system feature (such as XEiJ's **HFS**, WebX68k's **HostFS**, ix68k's **HOSTDRV**, or MPX68K's **Shared Folder**),
 it provides a Keisoku Giken **inetd.x-compatible
 API** (the TCP/IP driver calling convention, the so-called TI entry).
 For XEiJ, WebX68k, and ix68k, there is currently no other way to connect to
@@ -32,7 +32,8 @@ shared folder, and an application on the host operates the real
 sockets. No emulator-specific features are used — only ordinary file
 reads and writes. The same mechanism therefore also works on real
 hardware, as long as there is a folder both sides can read and write,
-such as XM6 TypeG's **Windrv** or the X68000Z's file sharing feature.
+such as XM6 TypeG's **Windrv**, MPX68K's **Shared Folder (WindrvXM)**,
+or the X68000Z's file sharing feature.
 
 ![How hfsnet works](assets/overview.en.png)
 
@@ -119,6 +120,11 @@ of the folder (`-r` works too):
 - Do not remove the driver while a network application is running
   (an application may have cached the driver's entry point)
 
+To use hfsnet on MPX68K, choose the shared folder with
+HDD → Shared Folder → Choose Folder… and turn on Allow Writing.
+On the guest side, `CONFIG.SYS` needs a `DEVICE = WindrvXM.SYS` line
+(`WindrvXM.SYS` is not included with MPX68K).
+
 ### Host polling interval (optional)
 
 The host application checks for request files from the guest every
@@ -155,6 +161,9 @@ sntp.x. A throughput report for iperf measured on real hardware
 hfsnet also works on ix68k, which has no Ethernet functionality, over
 the HOSTDRV shared folder. httpclient.x, iperf.x, and WebXpression
 Plus have been verified (iperf client at 0.77 Mb/s).
+
+hfsnet also works on MPX68K, an emulator for macOS, over its Shared
+Folder (WindrvXM). HTTPS fetching with httpsget.x has been verified.
 
 ## Known limitations
 
