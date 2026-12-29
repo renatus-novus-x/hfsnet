@@ -14,8 +14,8 @@ hfsnet is a driver that brings TCP/IP networking to the X68000 /
 Human68k. Using only the host file system feature (such as XEiJ's **HFS**, WebX68k's **HostFS**, ix68k's **HOSTDRV**, or MPX68K's **Shared Folder**),
 it provides a Keisoku Giken **inetd.x-compatible
 API** (the TCP/IP driver calling convention, the so-called TI entry).
-For XEiJ, WebX68k, and ix68k, there is currently no other way to connect to
-a network without additional hardware.
+For XEiJ, WebX68k, ix68k, and MPX68K, there is currently no other way
+to connect to a network without additional hardware.
 
 Existing communication applications that use the inetd.x-compatible
 API then just work:
